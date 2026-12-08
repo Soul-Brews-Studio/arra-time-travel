@@ -1,0 +1,15 @@
+{
+  "name": "time-travel",
+  "version": "0.1.0",
+  "description": "Memory > Time: search the memory by the rarest literal you remember, see when it happened on a day-by-day timeline, step through the days and read what arrived. Replaces the Map globe.",
+  "entry": "./index.ts",
+  "tier": "extra",
+  "pages": [{ "path": "/map?view=time", "mjs": "time.mjs" }],
+  "ui": ["tt-core.mjs", "tt-css.mjs", "tt-data.mjs", "tt-dayview.mjs", "tt-reader.mjs", "tt-search.mjs", "tt-timeline.mjs", "tt-title.mjs", "tt-ui.mjs"],
+  "menu": [{ "section": "memory", "label": "Time", "path": "/map?view=time" }],
+  "apiRoutes": [
+    { "path": "/api/plugins/time-travel/days", "methods": ["GET"], "handler": "days" },
+    { "path": "/api/plugins/time-travel/day", "methods": ["GET"], "handler": "day" },
+    { "path": "/api/plugins/time-travel/when", "methods": ["GET"], "handler": "when" }
+  ]
+}
