@@ -128,6 +128,8 @@ export function keyAction(e, typing) {
   if (e.key === 'ArrowLeft') return e.shiftKey ? 'week-back' : 'day-back';
   if (e.key === 'ArrowRight') return e.shiftKey ? 'week-forward' : 'day-forward';
   if (e.key === 'p' || e.key === 'P') return 'play';
+  if (e.key === '[') return 'chunk-back';
+  if (e.key === ']') return 'chunk-forward';
   return null;
 }
 
@@ -138,4 +140,34 @@ export function fit(span, container, minPerDay = 2) {
   const width = Math.max(box, n * minPerDay);
   return { width, perDay: width / n, scrolls: width > box };
 }
+// ---- files: each chunk of a file is its own document; the lists show one row per file
+/** One entry per source_file (in the order the files first appear): the first hit, plus `ids` of all its hits and `chunks`. */
+export function groupHits(hits) {
+  const by = new Map(), out = [];
+  for (const x of hits) {
+    const k = x.source_file || x.id, g = by.get(k);
+    if (g) { g.ids.push(x.id); g.chunks++; } else { const e = { ...x, ids: [x.id], chunks: 1 }; by.set(k, e); out.push(e); }
+  }
+  return out;
+}
+/** '396 documents in 141 files'. */
+export const filesText = (docs, files) => `${plural(docs, 'document')} in ${plural(files, 'file')}`;
+/** The chunk after a step of `dir` in a list of `n`, clamped to the ends. */
+export const stepIndex = (i, n, dir) => Math.min(Math.max(0, n - 1), Math.max(0, i + dir));
+
+// ---- axis labels: every label stays fully inside the box
+/** Left offsets (px) for labels at fractions `x` of a `box`-px axis, `widths` px wide: a label is moved in from either edge by `pad`;
+ *  one that would touch the previous visible label (`gap` px) or does not fit at all is `hidden`. [{ left, hidden }] */
+export function placeLabels(labels, box, widths, pad = 8, gap = 8) {
+  let edge = -Infinity;
+  return labels.map((l, i) => {
+    const w = widths[i] ?? 0, fits = w + 2 * pad <= box;
+    const left = Math.max(pad, Math.min(l.x * box, box - w - pad));
+    const hidden = !fits || left < edge + gap;
+    if (!hidden) edge = left + w;
+    return { left, hidden };
+  });
+}
+/** Where the search box lives: a narrow page (under 600 px) gives it its own row under the title row; a wide one, the title row's slot. */
+export const searchPlacement = (width, threshold = 600) => (width < threshold ? 'row' : 'slot');
 export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;

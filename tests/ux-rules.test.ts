@@ -95,6 +95,18 @@ describe('no sideways scroll', () => {
   });
 });
 
+describe('the search box and the axis labels fit', () => {
+  test('in the page the search box is a full-width row; its input can shrink', () => {
+    expect(CSS).toMatch(/\.tt > \.tt-ctl\{flex:none;width:100%/);
+    expect(CSS).toMatch(/\.tt > \.tt-ctl \.tt-search\{max-width:none/);
+    expect(src('time.mjs')).toMatch(/searchPlacement\(ctx\.el\.clientWidth/);
+  });
+  test('axis labels are placed by placeLabels, not by a percentage that can leave the box', () => {
+    expect(src('tt-timeline.mjs')).toMatch(/placeLabels\(/);
+    expect(CSS).not.toMatch(/\.tt-months span:nth-child/);
+  });
+});
+
 describe('stable panels', () => {
   test('loading is a skeleton of rows, not an empty box', () => {
     expect(src('tt-ui.mjs')).toMatch(/kind === 'loading'/);

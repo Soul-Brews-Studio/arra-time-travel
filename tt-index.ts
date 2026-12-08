@@ -4,7 +4,7 @@
 import { UNDATED, bulkDays, createdDay, dayStr, parseDay, pathDay, placeDay } from './tt-dates.ts';
 
 export interface Db { query(sql: string): { all(...p: unknown[]): any[] } }
-export const VERSION = 1, BULK_FRACTION = 0.25, CHUNK = 20_000;
+export const VERSION = 2, BULK_FRACTION = 0.25, CHUNK = 20_000;
 
 export const SQL = {
   key: `SELECT COUNT(*) AS n, MAX(rowid) AS m FROM oracle_documents WHERE tenant_id = ?`,
@@ -14,13 +14,17 @@ export const SQL = {
 };
 
 export interface Key { v: number; tenant: string; tz: number; fraction: number; count: number; maxRowid: number | null }
-export interface DayRow { day: string; total: number; types: Record<string, number>; projects: Array<[number, number]> }
+/** `projects`: [project index, documents, files]. A file is a run of documents with one source_file: each chunk of a file is its own document. */
+export type ProjectCount = [number, number, number];
+export interface DayRow { day: string; total: number; files: number; types: Record<string, number>; projects: ProjectCount[] }
 export interface Rollup {
-  total: number; dated: number; first: string | null; last: string | null; projects: string[]; days: DayRow[];
-  undated: { total: number; types: Record<string, number>; projects: Array<[number, number]>; bulk: Array<{ day: string; n: number }> };
+  total: number; dated: number; files: number; first: string | null; last: string | null; projects: string[]; days: DayRow[];
+  undated: { total: number; files: number; types: Record<string, number>; projects: ProjectCount[]; bulk: Array<{ day: string; n: number }> };
 }
-export interface Persisted { key: Key; rollup: Rollup; lists: Record<string, number[]> }
-export interface Index { key: Key; rollup: Rollup; lists: Map<string, Int32Array>; bulk: Set<number> }
+/** lists[day]: rowids in display order; sizes[day]: the chunk count of each file run in that list, in order. */
+export interface Persisted { key: Key; rollup: Rollup; lists: Record<string, number[]>; sizes: Record<string, number[]> }
+export interface Files { sizes: Int32Array; starts: Int32Array }
+export interface Index { key: Key; rollup: Rollup; lists: Map<string, Int32Array>; files: Map<string, Files>; bulk: Set<number> }
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const short = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
@@ -32,7 +36,13 @@ export function currentKey(db: Db, tenant: string, tz: number, fraction = BULK_F
 export const sameKey = (a: Key | undefined, b: Key) => !!a && (Object.keys(b) as Array<keyof Key>).every((k) => a[k] === b[k]);
 
 export function toIndex(p: Persisted): Index {
-  return { key: p.key, rollup: p.rollup, lists: new Map(Object.entries(p.lists).map(([d, ids]) => [d, Int32Array.from(ids)])), bulk: new Set(p.rollup.undated.bulk.map((b) => parseDay(b.day)!)) };
+  const files = new Map<string, Files>();
+  for (const [d, sizes] of Object.entries(p.sizes)) {
+    const starts = new Int32Array(sizes.length);
+    for (let i = 1; i < sizes.length; i++) starts[i] = starts[i - 1] + sizes[i - 1];
+    files.set(d, { sizes: Int32Array.from(sizes), starts });
+  }
+  return { key: p.key, rollup: p.rollup, lists: new Map(Object.entries(p.lists).map(([d, ids]) => [d, Int32Array.from(ids)])), files, bulk: new Set(p.rollup.undated.bulk.map((b) => parseDay(b.day)!)) };
 }
 
 const tally = (rows: number[], arr: Int32Array) => {
@@ -44,8 +54,8 @@ const tally = (rows: number[], arr: Int32Array) => {
 export async function buildIndex(db: Db, tenant: string, tz: number, o: { fraction?: number; chunk?: number } = {}): Promise<Persisted> {
   const fraction = o.fraction ?? BULK_FRACTION, chunk = o.chunk ?? CHUNK;
   const cap = (db.query(SQL.key).all(tenant)[0]?.n ?? 0) + 10_000;   // rows added during the scan are left for the next key check
-  const rid = new Float64Array(cap), made = new Float64Array(cap), pday = new Int32Array(cap), cday = new Int32Array(cap), tix = new Int32Array(cap), pix = new Int32Array(cap);
-  const typeNames = new Map<string, number>(), projNames = new Map<string, number>();
+  const rid = new Float64Array(cap), made = new Float64Array(cap), pday = new Int32Array(cap), cday = new Int32Array(cap), tix = new Int32Array(cap), pix = new Int32Array(cap), fix = new Int32Array(cap);
+  const typeNames = new Map<string, number>(), projNames = new Map<string, number>(), fileNames = new Map<string, number>();
   const idx = (m: Map<string, number>, s: string) => { let i = m.get(s); if (i === undefined) m.set(s, (i = m.size)); return i; };
   let n = 0, last = -Infinity;
   for (;;) {
@@ -53,7 +63,7 @@ export async function buildIndex(db: Db, tenant: string, tz: number, o: { fracti
     for (const r of rows) {
       if (n >= cap) break;
       rid[n] = r.rid; made[n] = r.created_at; pday[n] = pathDay(r.source_file) ?? 0; cday[n] = createdDay(r.created_at, tz) ?? 0;
-      tix[n] = idx(typeNames, r.type); pix[n] = idx(projNames, r.project); n++;
+      tix[n] = idx(typeNames, r.type); pix[n] = idx(projNames, r.project); fix[n] = idx(fileNames, String(r.source_file)); n++;
     }
     if (rows.length < chunk || n >= cap) break;
     last = rows[rows.length - 1].rid;
@@ -75,27 +85,37 @@ export async function buildIndex(db: Db, tenant: string, tz: number, o: { fracti
   const projects = [...projNames.keys()], types = [...typeNames.keys()];
   const order = projects.map((_, i) => i).sort((a, b) => (short(projects[a]) < short(projects[b]) ? -1 : short(projects[a]) > short(projects[b]) ? 1 : projects[a] < projects[b] ? -1 : projects[a] > projects[b] ? 1 : 0));
   const rank = new Int32Array(projects.length); order.forEach((p, r) => { rank[p] = r; });
-  const byProject = (a: number, b: number) => rank[pix[a]] - rank[pix[b]] || made[a] - made[b] || rid[a] - rid[b];
-  const byTime = (a: number, b: number) => made[a] - made[b] || rid[a] - rid[b];
-  const counts = (rows: number[]) => ({
-    types: Object.fromEntries([...tally(rows, tix)].map(([t, c]) => [types[t], c])),
-    projects: [...tally(rows, pix)].sort((a, b) => a[0] - b[0]) as Array<[number, number]>,
-  });
+  // a file's first moment: its chunks sort together, at the time its first chunk appeared
+  const first = new Float64Array(fileNames.size).fill(Infinity);
+  for (let i = 0; i < n; i++) if (made[i] < first[fix[i]]) first[fix[i]] = made[i];
+  const byProject = (a: number, b: number) => rank[pix[a]] - rank[pix[b]] || first[fix[a]] - first[fix[b]] || fix[a] - fix[b] || made[a] - made[b] || rid[a] - rid[b];
+  const byTime = (a: number, b: number) => first[fix[a]] - first[fix[b]] || fix[a] - fix[b] || made[a] - made[b] || rid[a] - rid[b];
+  /** Chunk counts of the runs of one file (in one project), in list order, and the counts of a list: types, and per project [project, documents, files]. */
+  const runs = (rows: number[]) => { const out: number[] = []; for (let k = 0; k < rows.length; k++) if (k && fix[rows[k]] === fix[rows[k - 1]] && pix[rows[k]] === pix[rows[k - 1]]) out[out.length - 1]++; else out.push(1); return out; };
+  const counts = (rows: number[], sizes: number[]) => {
+    const files = new Map<number, number>();
+    let at = 0;
+    for (const s of sizes) { files.set(pix[rows[at]], (files.get(pix[rows[at]]) ?? 0) + 1); at += s; }
+    return {
+      types: Object.fromEntries([...tally(rows, tix)].map(([t, c]) => [types[t], c])),
+      projects: [...tally(rows, pix)].sort((a, b) => a[0] - b[0]).map(([p, c]) => [p, c, files.get(p) ?? 0] as ProjectCount),
+    };
+  };
 
-  const lists: Record<string, number[]> = {}, days: DayRow[] = [];
-  let sorted = 0;
+  const lists: Record<string, number[]> = {}, sizes: Record<string, number[]> = {}, days: DayRow[] = [];
+  let done = 0, fileTotal = 0;
   for (const d of [...groups.keys()].sort((a, b) => a - b)) {
-    const rows = groups.get(d)!.sort(byProject), day = dayStr(d);
-    days.push({ day, total: rows.length, ...counts(rows) });
-    lists[day] = rows.map((i) => rid[i]);
-    if (++sorted % 25 === 0) await tick();
+    const rows = groups.get(d)!.sort(byProject), day = dayStr(d), runSizes = runs(rows);
+    days.push({ day, total: rows.length, files: runSizes.length, ...counts(rows, runSizes) });
+    lists[day] = rows.map((i) => rid[i]); sizes[day] = runSizes; fileTotal += runSizes.length;
+    if (++done % 25 === 0) await tick();
   }
   undated.sort(byTime);
-  lists[UNDATED] = undated.map((i) => rid[i]);
-  const u = counts(undated);
+  const undatedSizes = runs(undated);
+  lists[UNDATED] = undated.map((i) => rid[i]); sizes[UNDATED] = undatedSizes; fileTotal += undatedSizes.length;
   const rollup: Rollup = {
-    total: n, dated: n - undated.length, first: days[0]?.day ?? null, last: days.at(-1)?.day ?? null, projects, days,
-    undated: { total: undated.length, ...u, bulk: [...bulk].sort((a, b) => b[1] - a[1]).map(([d, c]) => ({ day: dayStr(d), n: c })) },
+    total: n, dated: n - undated.length, files: fileTotal, first: days[0]?.day ?? null, last: days.at(-1)?.day ?? null, projects, days,
+    undated: { total: undated.length, files: undatedSizes.length, ...counts(undated, undatedSizes), bulk: [...bulk].sort((a, b) => b[1] - a[1]).map(([d, c]) => ({ day: dayStr(d), n: c })) },
   };
-  return { key: { v: VERSION, tenant, tz, fraction, count: n, maxRowid }, rollup, lists };
+  return { key: { v: VERSION, tenant, tz, fraction, count: n, maxRowid }, rollup, lists, sizes };
 }

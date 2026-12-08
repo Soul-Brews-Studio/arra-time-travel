@@ -89,6 +89,44 @@ describe('buildIndex: the rollup', () => {
   });
 });
 
+describe('buildIndex: files (the chunks of one source_file)', () => {
+  const chunk = (id: string, file: string, at: number, extra: object = {}) => ({ id, file, created: at, ...extra });
+  test('runs: the chunk count of each file, in list order, and files counted per day, per project and for the undated block', async () => {
+    const db = memoryDb();
+    const d = (h: number, m = 0) => Date.UTC(2026, 2, 1, h, m);
+    seed(db, [
+      chunk('a0', 'ψ/2026-03-01_a.md', d(8), { project: 'github.com/o/alpha' }), chunk('a1', 'ψ/2026-03-01_a.md', d(8, 1), { project: 'github.com/o/alpha' }), chunk('a2', 'ψ/2026-03-01_a.md', d(8, 2), { project: 'github.com/o/alpha' }),
+      chunk('b0', 'ψ/2026-03-01_b.md', d(9), { project: 'github.com/o/alpha' }), chunk('z0', 'ψ/2026-03-01_z.md', d(7), { project: 'github.com/o/zeta' }), chunk('z1', 'ψ/2026-03-01_z.md', d(7, 5), { project: 'github.com/o/zeta' }),
+      ...Array.from({ length: 10 }, (_, i) => chunk(`u${i}`, `plain-${i % 2}.md`, Date.UTC(2026, 7, 20, 9, i))),
+      ...['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14'].map((n) => chunk(`s${n}`, `plain-s${n}.md`, Date.UTC(2026, 0, +n))),
+    ]);
+    const { p, r } = await built(db);
+    expect(p.sizes['2026-03-01']).toEqual([3, 1, 2]);   // alpha: a (3 chunks), b; then zeta: z (2)
+    expect(p.sizes.undated).toEqual([5, 5]);
+    const day = r.days.find((x) => x.day === '2026-03-01')!;
+    expect([day.total, day.files]).toEqual([6, 3]);
+    expect(day.projects.map(([pi, n, f]) => [r.projects[pi], n, f])).toEqual([['github.com/o/alpha', 4, 2], ['github.com/o/zeta', 2, 1]]);
+    expect([r.undated.total, r.undated.files]).toEqual([10, 2]);
+    expect(r.undated.projects.map(([, n, f]) => [n, f])).toEqual([[10, 2]]);
+    expect(r.files).toBe(r.days.reduce((a, x) => a + x.files, 0) + 2);
+  });
+  test('a file stays together when another file\'s chunks fall between its own in time', async () => {
+    const db = memoryDb();
+    seed(db, [chunk('a0', 'ψ/2026-03-01_a.md', 1000 + Date.UTC(2026, 2, 1)), chunk('b0', 'ψ/2026-03-01_b.md', 2000 + Date.UTC(2026, 2, 1)), chunk('a1', 'ψ/2026-03-01_a.md', 3000 + Date.UTC(2026, 2, 1)), chunk('b1', 'ψ/2026-03-01_b.md', 4000 + Date.UTC(2026, 2, 1))]);
+    const { p } = await built(db);
+    expect(p.sizes['2026-03-01']).toEqual([2, 2]);
+    expect(p.lists['2026-03-01'].map((r) => (db.query('SELECT id FROM oracle_documents WHERE rowid = ?').get(r) as any).id)).toEqual(['a0', 'a1', 'b0', 'b1']);
+  });
+  test('the same file under two projects is two runs; the runs always add up to the day\'s documents', async () => {
+    const db = memoryDb();
+    seed(db, [chunk('x0', 'ψ/2026-03-01_x.md', Date.UTC(2026, 2, 1, 1), { project: 'github.com/o/a' }), chunk('x1', 'ψ/2026-03-01_x.md', Date.UTC(2026, 2, 1, 2), { project: 'github.com/o/b' }), chunk('x2', 'ψ/2026-03-01_x.md', Date.UTC(2026, 2, 1, 3), { project: 'github.com/o/a' })]);
+    const { p, r } = await built(db);
+    expect(p.sizes['2026-03-01']).toEqual([2, 1]);
+    for (const [d, sizes] of Object.entries(p.sizes)) expect(sizes.reduce((a, b) => a + b, 0)).toBe(p.lists[d].length);
+    expect(r.days[0].files).toBe(2);
+  });
+});
+
 describe('buildIndex: the lists, in display order', () => {
   test('a day is ordered by short project name, then time; the undated list by time', async () => {
     const db = memoryDb();

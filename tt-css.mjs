@@ -22,6 +22,7 @@ export const CSS = `
 .tt-ctl{display:flex;align-items:center;gap:8px;flex:1 1 auto;justify-content:flex-end;min-width:0}
 .tt-search{display:flex;align-items:center;gap:8px;flex:1 1 360px;max-width:480px;min-width:0;height:32px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 12px}
 .tt-search:focus-within{border-color:rgba(124,196,255,.55)}
+.tt > .tt-ctl{flex:none;width:100%;justify-content:stretch}.tt > .tt-ctl .tt-search{max-width:none;flex:1 1 auto}   /* in the page, on a narrow screen: a full-width row */
 .tt-search input{background:none;border:0;outline:0;width:100%;min-width:0;text-overflow:ellipsis}
 .tt-search kbd{flex:none;font:11px ui-monospace,monospace;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 4px}
 .tt-seg{display:flex;flex:none;height:32px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px;gap:4px}
@@ -39,7 +40,7 @@ export const CSS = `
 .tt-tl .sel{fill:rgba(124,196,255,.2);stroke:var(--accent);stroke-width:1;vector-effect:non-scaling-stroke}.tt-tl .hov{fill:rgba(255,255,255,.1)}
 .tt-tl .hit{fill:#ff6b6b}
 .tt-months{position:relative;height:16px;font-size:10.5px;color:var(--dim);user-select:none}
-.tt-months span{position:absolute;top:4px;white-space:nowrap}
+.tt-months span{position:absolute;top:4px;left:8px;white-space:nowrap}.tt-months span[hidden]{display:none}
 .tt-tip{position:absolute;pointer-events:none;z-index:3;top:8px;background:rgba(8,10,14,.95);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:12px;width:max-content;max-width:280px;font-variant-numeric:tabular-nums}
 .tt-tip[hidden]{display:none}.tt-tip b{display:block;color:#fff}.tt-tip i{font-style:normal;color:var(--dim)}
 .tt-tools{display:flex;align-items:center;justify-content:flex-start;gap:12px;margin-top:4px;min-width:0}
@@ -57,6 +58,7 @@ export const CSS = `
 .row{display:flex;align-items:center;gap:8px;width:100%;min-width:0;text-align:left;background:none;border:1px solid transparent;border-bottom-color:rgba(255,255,255,.04);padding:4px 8px;border-radius:8px;min-height:32px}
 .row:hover,.row[aria-current=true]{background:rgba(124,196,255,.09)}.row[aria-current=true]{border-color:rgba(124,196,255,.45)}
 .row .ttl{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row .tm,.row .proj{flex:none;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.row .xn{flex:none;color:var(--dim);font-size:11px;line-height:16px;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-variant-numeric:tabular-nums}
 .row .proj{max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hit-r{display:flex;align-items:center;gap:4px;min-width:0}.hit-r .row{flex:1 1 auto}.hit-r .go{flex:none;background:none;border:1px solid var(--line);border-radius:8px;color:var(--accent);font-size:12px;height:32px;padding:0 8px;font-variant-numeric:tabular-nums}
 .hit-r .off{display:inline-flex;align-items:center;border-color:transparent;color:var(--dim)}
@@ -72,6 +74,7 @@ export const CSS = `
 .tt-reader h2{margin:0;font-size:16px;font-weight:600;padding-right:48px;overflow-wrap:anywhere}.tt-reader .meta{color:var(--dim);font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;overflow-wrap:anywhere;min-width:0}
 .tt-reader .x{position:absolute;top:12px;right:12px;width:32px;height:32px;border:1px solid var(--line);border-radius:8px;background:none;font-size:18px;line-height:1}
 .tt-reader .x:hover{border-color:rgba(255,255,255,.3)}
+.tt-reader .chunks{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:12px}.tt-reader .chunks .tt-btn{padding:0 12px}
 .tt-reader .scroll{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column}
 .tt-reader pre{flex:1 1 auto;margin:0;padding:16px 16px 24px;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#d6d3c9}
 @container (max-width:900px){.tt-asof{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-height:72px}} /* 72 = three lines */

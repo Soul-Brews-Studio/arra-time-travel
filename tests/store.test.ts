@@ -84,14 +84,14 @@ describe('the persisted index', () => {
     const blocked = join(dir, 'blocked'); writeFileSync(blocked, 'a file where a folder should be');
     expect(((await boot(db, join(blocked, 'f.json')).days({ request: req })) as any).total).toBe(8);   // cannot be written: not an error
   });
-  test('the file is JSON with the key, the rollup and the rowid lists, and no document text', async () => {
+  test('the file is JSON with the key, the rollup, the rowid lists and the file runs, and no document text', async () => {
     const db = memoryDb(); seed(db, docs.map((d, i) => ({ ...d, text: `SECRET-BODY-${i}` })));
     const file = join(dir, 'f.json');
     await boot(db, file).days({ request: req });
     const raw = readFileSync(file, 'utf8'), f = JSON.parse(raw);
     expect(f.v).toBe(1);
     expect(Object.keys(f.entries)).toEqual(['default|0']);
-    expect(Object.keys(f.entries['default|0']).sort()).toEqual(['key', 'lists', 'rollup']);
+    expect(Object.keys(f.entries['default|0']).sort()).toEqual(['key', 'lists', 'rollup', 'sizes']);
     expect(f.entries['default|0'].key).toMatchObject({ tenant: 'default', tz: 0, count: 8 });
     expect(raw).not.toContain('SECRET-BODY');
   });

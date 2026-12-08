@@ -1,7 +1,7 @@
 // time.mjs: the time-travel page module (/map?view=time). Search the memory by the rarest literal you remember, see
 // when it happened on a timeline, step through the days, read what arrived. Mounted by Studio's PluginScene with
 // { el, host, api, options }; it draws DOM only (no WebGL) and never sets innerHTML. Server side: index.ts.
-import { UNDATED, asOf, dayNum, dayTitle, keyAction, plural, readUrl, short, stepDay, writeUrl } from './tt-core.mjs';
+import { UNDATED, asOf, dayNum, dayTitle, groupHits, keyAction, plural, readUrl, searchPlacement, short, stepDay, writeUrl } from './tt-core.mjs';
 import { CSS } from './tt-css.mjs';
 import { datesOf, loadDay, loadDays, search } from './tt-data.mjs';
 import { PAGE, createDayView } from './tt-dayview.mjs';
@@ -39,7 +39,17 @@ export function mountTime(ctx) {
   const root = h('div', { class: 'tt', 'data-view': 'time' }, h('style', {}, CSS), timeline.el,
     h('div', { class: 'tt-nav' }, prevW, prev, dayLabel, next, nextW, playBtn), asofEl, main, reader.el);
   ctx.el.append(root);
-  if (host.controls) host.controls.append(ctl); else root.prepend(ctl);
+  // the search box: in the title row's slot; on a narrow page (under 600 px) on its own full-width row under the title row
+  let where = null;
+  const placeSearch = () => {
+    const w = host.controls ? searchPlacement(ctx.el.clientWidth || window.innerWidth) : 'row';
+    if (w === where) return;
+    where = w;
+    if (w === 'row') root.prepend(ctl); else host.controls.append(ctl);
+  };
+  placeSearch();
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(placeSearch) : null;
+  ro?.observe(ctx.el);
   host.title?.({ title: 'time travel', meta: 'loading…', icon: ICON });
 
   // ---- state -> screen
@@ -79,7 +89,7 @@ export function mountTime(ctx) {
 
   function perProject() {
     const m = new Map(), row = day === UNDATED ? days?.undated : days?.days.find((d) => d.day === day);
-    for (const [p, n] of row?.projects ?? []) { const k = short(days.projects[p]); m.set(k, (m.get(k) ?? 0) + n); }
+    for (const [p, n, f] of row?.projects ?? []) { const k = short(days.projects[p]), c = m.get(k) ?? { n: 0, files: 0 }; m.set(k, { n: c.n + n, files: c.files + (f ?? 0) }); }
     return m;
   }
   async function loadPage(offset) {
@@ -121,7 +131,8 @@ export function mountTime(ctx) {
     try {
       const r = await search(host, q);
       if (mine !== searchToken || disposed) return;
-      searchModel = { status: 'ok', q, hits: r.results.map(hitOf), total: r.total };
+      const raw = r.results.map(hitOf);
+      searchModel = { status: 'ok', q, hits: groupHits(raw), chunks: raw.length, total: r.total };   // one row per file
       paintResults();
       const when = await datesOf(host, searchModel.hits.map((x) => x.id)).catch(() => ({}));
       if (mine !== searchToken || disposed) return;
@@ -142,6 +153,7 @@ export function mountTime(ctx) {
     if (act === 'escape') { if (reader.close()) e.preventDefault(); else if (typing) input.blur(); return; }
     e.preventDefault();
     if (act === 'focus-search') { input.focus(); input.select(); } else if (act === 'play') togglePlay();
+    else if (act.startsWith('chunk')) reader.step(act.endsWith('forward') ? 1 : -1);
     else step(act.endsWith('forward') ? 1 : -1, act.startsWith('week'));
   };
   window.addEventListener('keydown', onKey);
@@ -169,7 +181,7 @@ export function mountTime(ctx) {
 
   return {
     dispose() {
-      disposed = true; stopPlay(); timeline.destroy(); window.removeEventListener('keydown', onKey);
+      disposed = true; stopPlay(); timeline.destroy(); ro?.disconnect(); window.removeEventListener('keydown', onKey);
       reader.close(); ctl.remove(); root.remove();
     },
   };

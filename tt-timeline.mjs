@@ -1,7 +1,7 @@
 // tt-timeline.mjs: one bar per calendar day across the whole span, stacked by type, log or linear; month labels
 // underneath; red ticks for search hits; a click selects a day. SVG in a viewBox of one unit per day, so it fits any
 // width: 188 days in 1200 px or 360 days in 800 px stay readable (bars are drawn 0.8 of a day wide).
-import { TYPES, dayAt, dayNum, fit, monthTicks, plural, stack, weekday } from './tt-core.mjs';
+import { TYPES, dayAt, dayNum, fit, monthTicks, placeLabels, plural, stack, weekday } from './tt-core.mjs';
 import { clear, h, svg } from './tt-ui.mjs';
 
 const BAR_H = 100, TICK_Y = 105, VIEW_H = 124;
@@ -36,7 +36,8 @@ export function createTimeline({ onPick }) {
       const i = dayNum(day) - a;
       if (i >= 0 && i < n) marks.append(rect('hit', i, TICK_Y, 5 + Math.min(14, k * 2), 0.9, 0.05));
     }
-    for (const t of monthTicks(data.first, data.last)) months.append(h('span', { style: `left:${t.x * 100}%` }, t.label));
+    for (const t of monthTicks(data.first, data.last)) months.append(h('span', { 'data-x': t.x }, t.label));
+    placeMonths();
     paintOver();
   }
   // the box is as wide as the page; under 2 px a day it keeps that width and scrolls inside itself (dark scrollbar)
@@ -44,6 +45,15 @@ export function createTimeline({ onPick }) {
     if (!data) return;
     const f = fit(span(), scroller.clientWidth);
     inner.style.width = f.scrolls ? `${f.width}px` : '100%';
+    placeMonths();
+  }
+  // every month label stays fully inside the box: the first and last are moved in from the edges, one that would touch its
+  // neighbour is hidden (the rounded corner of the box clipped "Jul 2025" to "ul 2025")
+  function placeMonths() {
+    const spans = [...months.children];
+    if (!spans.length) return;
+    const placed = placeLabels(spans.map((s) => ({ x: Number(s.dataset.x) })), inner.clientWidth, spans.map((s) => s.offsetWidth));
+    spans.forEach((s, i) => { s.style.left = `${placed[i].left}px`; s.hidden = placed[i].hidden; });
   }
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(layout) : null;
   ro?.observe(scroller);
