@@ -26,6 +26,17 @@ No restart: the **Time** tab appears under Memory (`/map?view=time`). The server
 - under 600 px wide the search box gets its own full-width row under the title row; every axis label stays inside the timeline's box
 - everything works with the keyboard alone; every panel has a loading, empty and error state
 
+## Sound
+
+Hear the memory grow. The speaker button beside Play turns sound on (off by default, remembered in `localStorage` as `tt-sound`); then each step of Play, and each ← / → step, plays the day as a short chord (about 420 ms, so it ends before the next 600 ms step).
+
+- **pitch**: the day's document count, on a log scale over all days, mapped onto the C major pentatonic from C3 to C6: busier days sound higher, and any run of days sounds musical
+- **voices**: one per type present, with its own timbre: learning sine, retro triangle, principle square (low), pattern sawtooth (low), anything else a sine an octave lower; each voice's gain is that type's share of the day, and the voices form a chord inside the scale
+- **silence**: an empty day plays nothing, and the undated list never plays; a day that holds a search hit adds a soft C6 ping (80 ms)
+- **safe**: Web Audio only, no files; the audio starts from a click or a key press, ramps in 10 ms and out 250 ms (no clicks), master gain 0.18 through a compressor; it stops when Play stops, when the page unmounts and when the tab is hidden
+
+The mapping is `tt-sound-map.mjs` (pure, tested); `tt-sound.mjs` is the thin Web Audio layer.
+
 ## Config
 
 | setting | default | |

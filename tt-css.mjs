@@ -29,6 +29,7 @@ export const CSS = `
 .tt-seg button,.tt-btn{background:none;border:1px solid transparent;color:var(--dim);border-radius:4px;padding:0 12px;white-space:nowrap}
 .tt-seg button:hover,.tt-btn:hover:not(:disabled){color:var(--fg)}.tt-seg button[aria-pressed=true]{background:rgba(124,196,255,.14);border-color:rgba(124,196,255,.45);color:var(--accent)}
 .tt-btn{background:var(--panel);border:1px solid var(--line);color:var(--fg);height:32px;border-radius:8px}.tt-btn:disabled{opacity:.35}
+.tt-btn.snd{display:inline-flex;align-items:center;justify-content:center;width:32px;padding:0}.tt-btn svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tt-btn.on{border-color:rgba(124,196,255,.55);color:var(--accent)}
 .tt-btn.und{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tt-btn[hidden]{display:none}
 .tt-tl{position:relative;flex:none;min-width:0}
