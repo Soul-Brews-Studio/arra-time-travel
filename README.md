@@ -97,3 +97,5 @@ just install   # rsync this checkout into ~/.arra/plugins/time-travel (a no-op w
 ```
 
 `tests/ux-rules.test.ts` pins the page rules in the CSS and modules: dark thin scrollbars scoped to `.tt`, the hand on every clickable (buttons only, or the timeline's `role="button"`), colour on all four sides, spacing on the 4 / 8 / 12 / 16 / 24 / 32 / 48 scale, `min-width: 0` so nothing scrolls sideways, skeletons for loading. Every file stays at 250 lines or fewer.
+
+Versioning: CalVer `yy.m.d-alpha.HMM`, `just calver` to bump.

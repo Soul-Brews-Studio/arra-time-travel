@@ -1,6 +1,6 @@
 {
   "name": "time-travel",
-  "version": "0.1.0",
+  "version": "26.12.8-alpha.1436",
   "description": "Memory > Time: search the memory by the rarest literal you remember, see when it happened on a day-by-day timeline, step through the days and read what arrived. Replaces the Map globe.",
   "entry": "./index.ts",
   "tier": "extra",

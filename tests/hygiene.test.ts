@@ -30,7 +30,8 @@ describe('files stay within 250 lines', () => {
 
 describe('plugin.json matches the files', () => {
   test('identity, tier, entry; provides is left to be derived', () => {
-    expect([manifest.name, manifest.version, manifest.tier, manifest.entry]).toEqual(['time-travel', '0.1.0', 'extra', './index.ts']);
+    expect([manifest.name, manifest.tier, manifest.entry]).toEqual(['time-travel', 'extra', './index.ts']);
+    expect(manifest.version).toMatch(/^\d{2}\.\d{1,2}\.\d{1,2}-alpha\.\d+$/); // CalVer yy.m.d-alpha.HMM (scripts/calver.ts)
     expect('provides' in manifest).toBe(false);
     expect(manifest.menu).toEqual([{ section: 'memory', label: 'Time', path: '/map?view=time' }]);
     expect(manifest.pages).toEqual([{ path: '/map?view=time', mjs: 'time.mjs' }]);
