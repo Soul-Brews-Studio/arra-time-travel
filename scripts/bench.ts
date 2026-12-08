@@ -1,35 +1,37 @@
-// bench.ts: time the two routes on a real database, read-only. `bun scripts/bench.ts` (ORACLE_DB_PATH etc. as the plugin reads them).
+// bench.ts: time the routes on a real database, read-only. `bun scripts/bench.ts` (ORACLE_DB_PATH etc. as the plugin reads them).
+// The index file goes to TIME_TRAVEL_CACHE (default: the data dir, as in the server); point it at a scratch file to leave the data dir alone.
 import { dbPath, openDb } from '../tt-db.ts';
 import { createHandlers } from '../tt-handlers.ts';
+import { cachePath, fileStore } from '../tt-store.ts';
 
 const ms = (t: number) => `${(performance.now() - t).toFixed(1)} ms`;
-const h = createHandlers(openDb);
-const req = new Request('http://x/', { headers: {} });
-console.log('db', dbPath());
+const file = cachePath(dbPath());
+const make = () => createHandlers(openDb, { store: fileStore(file) });
+const req = new Request('http://x/'), ctx = (query: object = {}) => ({ request: req, config: {}, query });
+console.log('db', dbPath(), '\nindex file', file);
+try { (await import('node:fs')).unlinkSync(file); } catch { /* none yet */ }
 
-let t = performance.now();
-const d: any = await h.days({ request: req, config: {} });
-console.log(`GET days  first call (uncached, the whole rollup): ${ms(t)}  -> ${d.days.length} days, ${d.total} docs, ${d.projects.length} projects, ${d.first}..${d.last}`);
-t = performance.now(); await h.days({ request: req, config: {} });
-console.log(`GET days  second call (cache):                     ${ms(t)}`);
-const json = JSON.stringify(d);
-console.log(`GET days  payload: ${(json.length / 1024).toFixed(0)} KiB`);
+let h = make(), t = performance.now();
+const d: any = await h.days(ctx());
+console.log(`GET days  cold (scan every row, build, write the file):   ${ms(t)}  -> ${d.days.length} days ${d.first}..${d.last}, ${d.dated} dated, ${d.undated.total} undated (bulk ${d.undated.bulk.map((b: any) => `${b.day} ${b.n}`)}), ${d.projects.length} projects`);
+console.log(`          index file ${((await Bun.file(file).size) / 1024 / 1024).toFixed(1)} MiB, /days payload ${(JSON.stringify(d).length / 1024).toFixed(0)} KiB`);
+t = performance.now(); await h.days(ctx()); console.log(`GET days  again (in memory):                              ${ms(t)}`);
+h = make(); t = performance.now(); await h.days(ctx());
+console.log(`GET days  after a restart (file read, key matches):       ${ms(t)}`);
+const h2 = make(); (h2 as any).cache; t = performance.now();
+const stale = createHandlers(openDb, { store: fileStore(file), now: (() => { let x = 0; return () => (x += 301_000); })() });
+await stale.days(ctx()); t = performance.now(); await stale.days(ctx());
+console.log(`GET days  every 5 minutes (memory expired, key check only): ${ms(t)}`);
+
 const sorted = [...d.days].sort((a: any, b: any) => b.total - a.total);
-const typical = d.days[Math.floor(d.days.length / 2)];
-for (const [label, row] of [['busiest', sorted[0]], ['median-position', typical], ['smallest', sorted.at(-1)]] as const) {
+for (const [label, day, total] of [['busiest', sorted[0].day, sorted[0].total], ['undated', 'undated', d.undated.total], ['smallest', sorted.at(-1).day, sorted.at(-1).total]] as const) {
   for (const offset of [0, 50]) {
     t = performance.now();
-    const p: any = await h.day({ request: req, config: {}, query: { day: row.day, limit: '50', offset: String(offset) } });
-    console.log(`GET day   ${label} ${row.day} (${row.total} docs) offset ${offset}: ${ms(t)}  -> ${p.docs.length} rows, e.g. "${p.docs[0]?.title}"`);
+    const p: any = await h.day(ctx({ day, limit: '50', offset: String(offset) }));
+    console.log(`GET day   ${label} ${day} (${total} docs) offset ${offset}: ${ms(t)}  -> ${p.docs.length} rows, e.g. "${String(p.docs[0]?.title).slice(0, 50)}"`);
   }
 }
-const ids = (await h.day({ request: req, config: {}, query: { day: sorted[0].day, limit: '50' } }) as any).docs.map((x: any) => x.id).join(',');
-t = performance.now(); const w: any = h.when({ request: req, query: { ids } });
-console.log(`GET when  50 ids: ${ms(t)} -> ${Object.keys(w.when).length} dates`);
-// where a big day's time goes
-const day = sorted[0].day, b = (await import('../tt-queries.ts')).dayBounds(day, 0)!;
-const { SQL } = await import('../tt-queries.ts'); const db = openDb();
-t = performance.now(); db.query(SQL.count).all('default', b[0], b[1]); console.log(`  count of ${day}: ${ms(t)}`);
-t = performance.now(); db.query(SQL.page).all('default', b[0], b[1], 50, 0); console.log(`  page ORDER BY project (sorts the whole day): ${ms(t)}`);
-t = performance.now(); db.query(SQL.pageByTime).all('default', b[0], b[1], 50, 0); console.log(`  page ORDER BY created_at, offset 0: ${ms(t)}`);
-t = performance.now(); db.query(SQL.pageByTime).all('default', b[0], b[1], 50, 250000); console.log(`  page ORDER BY created_at, offset 250000: ${ms(t)}`);
+t = performance.now(); await h.day(ctx({ day: 'undated', limit: '50', offset: '250000' })); console.log(`GET day   undated offset 250000: ${ms(t)}`);
+const ids = ((await h.day(ctx({ day: sorted[0].day, limit: '50' }))) as any).docs.map((x: any) => x.id).join(',');
+t = performance.now(); const w: any = await h.when(ctx({ ids }));
+console.log(`GET when  50 ids: ${ms(t)} -> ${Object.keys(w.when).length} days`);

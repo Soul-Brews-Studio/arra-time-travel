@@ -86,6 +86,6 @@ export function createTimeline({ onPick }) {
     setData(d) { data = d; byDay.clear(); for (const r of d?.days ?? []) byDay.set(r.day, r); draw(); },
     setScale(m) { mode = m; draw(); },
     setTicks(map) { ticks = map; draw(); },
-    select(day) { selected = day; paintOver(); reveal(); },
+    select(day) { selected = dayNum(day) === null ? null : day; paintOver(); reveal(); },
   };
 }

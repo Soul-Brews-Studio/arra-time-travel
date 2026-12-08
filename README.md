@@ -1,6 +1,6 @@
 # time-travel
 
-Memory > **Time** for arra Studio: search the memory by the rarest literal you remember, see when it happened on a day-by-day timeline, step through the days and read what arrived. It replaces the Map globe, which drew 50,000 dots and answered nothing.
+Memory > **Time** for arra Studio: search the memory by the rarest literal you remember, see when it happened on a day-by-day timeline, step through the days and read what arrived. It replaces the Map globe, which drew 50,000 dots and answered nothing. A document is on the day its file path names, not the day it was indexed.
 
 ## Install
 
@@ -15,11 +15,12 @@ No restart: the **Time** tab appears under Memory (`/map?view=time`). The server
 
 ## Use
 
-- type the rarest word you remember and press Enter (`/` focuses the box): the hits are a list (type, project, title, date) and red ticks on the timeline at their dates; the query is in the URL as `&q=`
-- the timeline has one bar per day, stacked by type (learning, retro, principle, pattern); **log** keeps a one-document day visible beside a 500,000-document day, **linear** is to scale; hover for the counts, click to pick a day
+- type the rarest word you remember and press Enter (`/` focuses the box): the hits are a list (type, project, title, day) and red ticks on the timeline at their days; the query is in the URL as `&q=`
+- the timeline has one bar per day, stacked by type (learning, retro, principle, pattern); **log** keeps a one-document day visible beside a 6,000-document day, **linear** is to scale; hover for the counts, click to pick a day
 - the day view lists that day's documents grouped by project (50 to a page); the day is in the URL as `&day=YYYY-MM-DD`, so a day is a link
+- beside the timeline, **N undated: indexed in bulk on 2026-08-20** opens the documents that have no day of their own, paged in time order (`&day=undated`)
 - ← → one day with documents, Shift+← → a week, **Play** (or `p`) walks forward a day every 600 ms and stops at the end
-- the "as of" line says how many documents existed by the end of the selected day and which 5 projects had the most by then
+- the "as of" line says how many dated documents existed by the end of the selected day and which 5 projects had the most by then, then the undated count, stated separately
 - click a row or a hit to read the document in the side panel (plain text, line breaks kept); Esc closes it and puts the focus back
 - everything works with the keyboard alone; every panel has a loading, empty and error state
 
@@ -27,43 +28,56 @@ No restart: the **Time** tab appears under Memory (`/map?view=time`). The server
 
 | setting | default | |
 |---|---|---|
-| `config.tzOffsetMinutes` in `plugin.json`, or env `TIME_TRAVEL_TZ_OFFSET_MINUTES` | `0` | minutes east of UTC that a "day" is counted in; `420` gives Bangkok days |
+| `config.tzOffsetMinutes` in `plugin.json`, or env `TIME_TRAVEL_TZ_OFFSET_MINUTES` | `0` | minutes east of UTC that a `created_at` day is counted in; `420` gives Bangkok days. A date in a path is a plain date and does not move |
 | env `ORACLE_DB_PATH` | | the database file; else `$ORACLE_DATA_DIR/oracle.db`, else `~/.arra-oracle-v2/oracle.db` |
+| env `TIME_TRAVEL_CACHE` | `<data dir>/time-travel-index.json` | where the persisted day index is written (the data dir is `$ORACLE_DATA_DIR`, else the database's folder) |
 | header `x-oracle-tenant` | `default` | which tenant's documents are counted |
 
-Days are UTC by default because that is how the live database's 187 days (2025-08-26 to 2026-08-20) count; with `420` the same data is 188 days, the last one 2026-08-21. The loader hands a route handler the manifest's own `config` only, not the values saved on the Plugins page, so there is no `configSchema` to edit: change `plugin.json` or the env.
+The loader hands a route handler the manifest's own `config` only, not the values saved on the Plugins page, so there is no `configSchema` to edit: change `plugin.json` or the env.
 
 ## How it works
+
+**Which day a document is on.** Its `created_at` cannot say: on the live database 514,602 of 524,191 documents carry the day of one re-index. So:
+
+1. the date in its `source_file` path: the first `YYYY-MM/DD/` (the vault layout `ψ/memory/retrospectives/2026-08/14/…`), else the first `YYYY-MM-DD` anywhere in the path; years 2000 to 2099, a real calendar day
+2. else the day of `created_at`, unless that day is a **bulk day**: a `created_at` day holding more than 25% of all documents (found from the data, not named in the code). Such a document is **undated**.
+
+Live: 231,162 documents get a path date, 4,778 a `created_at` day, 288,251 are undated; 297 days from 2025-07-11 to 2026-08-20, the biggest day 6,356.
+
+**The index.** One pass over `rowid, source_file, created_at, type, project` (never `content`), 20,000 rows at a time with the event loop released between chunks, builds per day the counts (total, per type, per project) and the rowids in display order (project then time; undated: time). It is kept in memory, and written to `time-travel-index.json` beside the database, keyed by tenant, zone, rule and `count(*)` + `max(rowid)`: a restart reads the file instead of scanning, and a changed key rescans. Every 5 minutes the key is checked (about 13 ms); only a change rescans. A scan that outlives the loader's 5 s handler timeout still finishes and fills the cache for the retry. Limit: an edit in place of `source_file` or `created_at` that keeps the count and the max rowid is not seen until a restart with a different key.
 
 Three read-only routes, mounted by the loader at exactly the `path` written in `plugin.json`:
 
 | route | answers |
 |---|---|
-| `GET /api/plugins/time-travel/days` | one row per day: `day`, `total`, per `types`, per project (indexes into `projects`); cached 5 minutes |
-| `GET /api/plugins/time-travel/day?day=YYYY-MM-DD&limit=&offset=` | that day's documents: `id type project source_file title created_at`; limit 50 (max 200) |
-| `GET /api/plugins/time-travel/when?ids=a,b,c` | `created_at` of up to 100 documents: the dates of a search's hits (`/api/search` has none) |
+| `GET /api/plugins/time-travel/days` | one row per day: `day`, `total`, per `types`, per project (indexes into `projects`); `dated`; the `undated` block with its `bulk` days |
+| `GET /api/plugins/time-travel/day?day=YYYY-MM-DD\|undated&limit=&offset=` | that day's documents: `id type project source_file title created_at by`; limit 50 (max 200). The rows are read `WHERE rowid IN (…)` |
+| `GET /api/plugins/time-travel/when?ids=a,b,c` | the day of up to 100 documents, by the same rule: the days of a search's hits (`/api/search` has no date) |
 
-The handler opens the database itself, **read-only** (`new Database(path, { readonly: true })`, `busy_timeout = 5000`, once), and filters `tenant_id = 'default'`. It uses the index `idx_documents_tenant_created (tenant_id, created_at)`: the rollup walks it in 14-day windows and yields the event loop between windows, so a 500,000-row GROUP BY never holds the server's single thread for its whole run, and a computation that outlives the loader's 5 s handler timeout still fills the cache for the retry. The day list never reads `content`: titles (first markdown heading, else the file name) come from `oracle_fts_content` (`c0` = id, `c1` = text), the first 1,000 characters, for the rows of the requested page only, by id.
-
-A day with more than 5,000 documents is paged in time order (index order) instead of project order: sorting 514,602 rows for every page costs 100 to 220 ms; the index walk costs 0.2 ms at the top and about 130 to 250 ms at an offset of 250,000.
+The database is opened **read-only** (`new Database(path, { readonly: true })`, `busy_timeout = 5000`, once) and filtered by `tenant_id`. The day list never reads `content`: titles (first markdown heading, else the file name) come from `oracle_fts_content` (`c0` = id, `c1` = text), the first 1,000 characters, for the rows of the requested page only, by id.
 
 The page is DOM only (`time.mjs` and the `tt-*.mjs` modules named in `ui[]`); it never sets `innerHTML`: every string from a document goes in as a text node.
 
 ### Measured on the live database (read-only, 5.5 GB, 524,191 documents, this machine)
 
-`bun scripts/bench.ts`, three runs; the spread is the OS page cache.
+`bun scripts/bench.ts`, two runs after the change (the index file went to a scratch path, not the data dir).
 
-| query | time |
+| step | time |
 |---|---|
-| `/days`, uncached (whole rollup, 187 days, 316 projects, 32 KiB) | 351 ms warm, 1,051 ms and 1,922 ms colder; 0.0 ms from the cache |
-| `/day`, the 514,602-document day, a page of 50 | 10 to 21 ms (count 15 to 22 ms of it) |
-| `/day`, an ordinary day (1 to 4 documents) | 0.1 to 3 ms |
-| `/when`, 50 ids | 0.2 to 0.5 ms |
+| `/days` cold: scan all rows, place, sort, build, write the 3.5 MiB file | 332 to 336 ms |
+| `/days` after a restart (file read, key matches) | 18 ms |
+| `/days` after 5 minutes in memory (key check only, nothing changed) | 13 ms |
+| `/days` from memory | 0.0 ms (payload 55 KiB) |
+| `/day`, the busiest day (6,356 documents), a page of 50 | 0.3 to 0.9 ms |
+| `/day`, `undated` (288,251), page 1 or the page at offset 250,000 | 0.1 to 0.2 ms |
+| `/when`, 50 ids | 0.3 ms |
+
+Before the change (placing by `created_at` alone) `/days` took 351 to 1,922 ms and a page of the 514,602-document day 10 to 21 ms.
 
 ## Development
 
 ```
-just test      # bun test: rollup, day page, titles, dates, steps, keys, UX rules, "the day list never reads content"
+just test      # bun test: path dates, placement, the index and its persisted file, day pages, titles, steps, keys, UX rules, "the day list never reads content"
 just check     # node --check on every .mjs, and the server files parse
 just bench     # time the routes on a real database (read-only)
 just install   # rsync this checkout into ~/.arra/plugins/time-travel (a no-op when it already is that folder)

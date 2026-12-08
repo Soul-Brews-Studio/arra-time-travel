@@ -1,6 +1,7 @@
 // tt-core.mjs: the pure helpers of the page (dates, steps, URL, bar geometry, "as of"). No DOM, no network: tests/ runs them.
 export const DAY_MS = 86_400_000;
 export const TYPES = ['learning', 'retro', 'principle', 'pattern'];
+export const UNDATED = 'undated';   // the day name of documents with no date of their own (bulk-indexed)
 export const short = (p) => String(p || 'unknown').split('/').filter(Boolean).pop() || 'unknown';
 
 // ---- dates: a day is the string YYYY-MM-DD, a day number counts days since 1970-01-01 (no time zones, no DST)
@@ -14,6 +15,8 @@ export function dayNum(s) {
 export const dayStr = (n) => new Date(n * DAY_MS).toISOString().slice(0, 10);
 export const addDays = (s, k) => { const n = dayNum(s); return n === null ? null : dayStr(n + k); };
 export const daysBetween = (a, b) => dayNum(b) - dayNum(a);
+/** The heading of a day: 'Thu 2026-08-20', or 'Undated'. */
+export const dayTitle = (s) => (s === UNDATED ? 'Undated' : `${weekday(s)} ${s}`);
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const weekday = (s) => WEEKDAYS[(((dayNum(s) + 4) % 7) + 7) % 7];   // 1970-01-01 was a Thursday
 /** HH:MM of an epoch-ms instant in a zone `offsetMin` minutes east of UTC. */
@@ -61,7 +64,7 @@ export function asOf(days, projects, day, topN = 5) {
 export function readUrl(search) {
   const p = new URLSearchParams(search);
   const day = p.get('day');
-  return { q: (p.get('q') ?? '').trim(), day: dayNum(day) === null ? null : day };
+  return { q: (p.get('q') ?? '').trim(), day: dayNum(day) === null && day !== UNDATED ? null : day };
 }
 export function writeUrl(search, { q, day }) {
   const p = new URLSearchParams(search);

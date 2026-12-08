@@ -1,6 +1,6 @@
 // tt-dayview.mjs: the selected day's documents, grouped by project (short name), 50 to a page. Paints one state at a
 // time: loading, error (retry), empty, or the list. Rows are buttons: Tab and Enter work, a click opens the reader.
-import { clock, plural, short, weekday } from './tt-core.mjs';
+import { clock, dayTitle, plural, short } from './tt-core.mjs';
 import { chip, clear, h, state } from './tt-ui.mjs';
 
 export const PAGE = 50;
@@ -21,7 +21,7 @@ export function createDayView({ onOpen, onPage, onRetry }) {
   }
 
   function render(m, openId) {
-    title.textContent = m.day ? `${weekday(m.day)} ${m.day}` : 'Day';
+    title.textContent = m.day ? dayTitle(m.day) : 'Day';
     count.textContent = m.status === 'ok' ? plural(m.page.total, 'document') : '';
     // loading over a list already on screen (stepping, Play): keep it, dimmed, so the rows do not blink out and back
     if (m.status === 'loading' && body.firstChild && !body.querySelector('.sk-wrap,.tt-state')) { body.classList.add('stale'); return; }
@@ -31,9 +31,9 @@ export function createDayView({ onOpen, onPage, onRetry }) {
     if (m.status === 'loading') return body.append(state('loading', 'Loading the day…'));
     if (m.status === 'error') return body.append(state('error', 'Could not load this day', m.error, onRetry));
     const p = m.page;
-    if (!p.total) return body.append(state('empty', 'Nothing arrived this day', 'No document was created on this date.'));
+    if (!p.total) return body.append(state('empty', 'Nothing arrived this day', 'No document is dated to this day.'));
     if (!p.docs.length) return body.append(state('empty', 'No more documents', 'This page is past the end of the day.'), pager(p));
-    if (p.order === 'time') body.append(h('div', { class: 'tt-note' }, 'A large day: listed in time order, 50 to a page.'));
+    if (p.day === 'undated') body.append(h('div', { class: 'tt-note' }, 'Undated: no date in the path, and indexed in bulk. Listed in time order, 50 to a page.'));
     const groups = new Map();
     for (const d of p.docs) { const k = short(d.project); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d); }
     for (const [name, docs] of groups) {
@@ -41,7 +41,7 @@ export function createDayView({ onOpen, onPage, onRetry }) {
       body.append(h('div', { class: 'tt-grp' }, name, h('small', {}, plural(n, 'document'))));
       for (const d of docs) {
         body.append(h('button', { class: 'row', type: 'button', title: d.source_file, 'aria-current': d.id === openId ? 'true' : null, 'data-id': d.id, onclick: (e) => onOpen(d, e.currentTarget) },
-          chip(d.type), h('span', { class: 'ttl' }, d.title), h('span', { class: 'tm' }, clock(d.created_at, p.tz ?? 0))));
+          chip(d.type), h('span', { class: 'ttl' }, d.title), h('span', { class: 'tm' }, d.by === 'path' ? '' : clock(d.created_at, p.tz ?? 0))));
       }
     }
     body.append(pager(p));

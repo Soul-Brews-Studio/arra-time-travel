@@ -33,6 +33,10 @@ describe('stepDay: one day with documents, or a week', () => {
     expect(stepDay(list, null, -1)).toBe('2026-04-20');
     expect(stepDay([], '2026-03-01', 1)).toBeNull();
   });
+  test('from the undated view (no day on the timeline) forward is the first day and back is the last', () => {
+    expect(stepDay(list, null, 1, true)).toBe('2026-03-01');
+    expect(stepDay(list, null, -1, true)).toBe('2026-04-20');
+  });
   test('Play (repeated +1) visits every day once and stops where a step no longer moves', () => {
     const seen = [list[0]];
     for (let d = list[0], n = stepDay(list, d, 1); n !== d; d = n, n = stepDay(list, d, 1)) seen.push(n);

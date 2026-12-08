@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addDays, clock, dayAt, dayNum, dayOfMs, dayStr, daysBetween, monthTicks, plural, readUrl, short, weekday, writeUrl } from '../tt-core.mjs';
+import { UNDATED, addDays, clock, dayAt, dayTitle, dayNum, dayOfMs, dayStr, daysBetween, monthTicks, plural, readUrl, short, weekday, writeUrl } from '../tt-core.mjs';
 
 describe('dates', () => {
   test('dayNum accepts real dates only, and round-trips with dayStr', () => {
@@ -69,6 +69,14 @@ describe('the URL carries the query and the day', () => {
     expect(readUrl('?view=time&day=2026-02-30')).toEqual({ q: '', day: null });
     expect(readUrl('')).toEqual({ q: '', day: null });
     expect(readUrl('?q=%20%20spaced%20').q).toBe('spaced');
+  });
+  test('"undated" is a day name in the URL, and the heading says so', () => {
+    expect(UNDATED).toBe('undated');
+    expect(readUrl('?view=time&day=undated')).toEqual({ q: '', day: 'undated' });
+    expect(readUrl('?day=Undated').day).toBeNull();
+    expect(writeUrl('?view=time', { q: '', day: 'undated' })).toBe('?view=time&day=undated');
+    expect(dayTitle('undated')).toBe('Undated');
+    expect(dayTitle('2026-08-20')).toBe('Thu 2026-08-20');
   });
   test('writeUrl sets and clears q and day, and keeps the other parameters (view, host)', () => {
     expect(writeUrl('?view=time&host=x', { q: 'a b&c', day: '2026-03-01' })).toBe('?view=time&host=x&q=a+b%26c&day=2026-03-01');

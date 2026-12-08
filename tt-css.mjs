@@ -29,6 +29,7 @@ export const CSS = `
 .tt-seg button:hover,.tt-btn:hover:not(:disabled){color:var(--fg)}.tt-seg button[aria-pressed=true]{background:rgba(124,196,255,.14);border-color:rgba(124,196,255,.45);color:var(--accent)}
 .tt-btn{background:var(--panel);border:1px solid var(--line);color:var(--fg);height:32px;border-radius:8px}.tt-btn:disabled{opacity:.35}
 .tt-btn.on{border-color:rgba(124,196,255,.55);color:var(--accent)}
+.tt-btn.und{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tt-btn[hidden]{display:none}
 .tt-tl{position:relative;flex:none;min-width:0}
 .tt-scroll{overflow-x:auto;overflow-y:hidden;min-width:0;border-radius:8px}
 .tt-inner{position:relative;width:100%}
@@ -41,12 +42,12 @@ export const CSS = `
 .tt-months span{position:absolute;top:4px;white-space:nowrap}
 .tt-tip{position:absolute;pointer-events:none;z-index:3;top:8px;background:rgba(8,10,14,.95);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:12px;width:max-content;max-width:280px;font-variant-numeric:tabular-nums}
 .tt-tip[hidden]{display:none}.tt-tip b{display:block;color:#fff}.tt-tip i{font-style:normal;color:var(--dim)}
-.tt-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px;min-width:0}
-.tt-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);min-width:0}
+.tt-tools{display:flex;align-items:center;justify-content:flex-start;gap:12px;margin-top:4px;min-width:0}
+.tt-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);min-width:0;flex:1 1 0}
 .tt-legend i,.chip i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
 .tt-nav{display:flex;align-items:center;gap:8px;flex:none;flex-wrap:wrap;min-width:0}
 .tt-day{font-size:20px;font-weight:600;letter-spacing:.01em;width:192px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap} /* 192 = a fixed width: the buttons never move */
-.tt-asof{flex:none;color:var(--dim);font-size:12.5px;min-height:24px;overflow-wrap:anywhere}.tt-asof b{color:var(--fg);font-weight:600}.tt-asof span+span::before{content:" · ";color:var(--dim)}
+.tt-asof{flex:none;color:var(--dim);font-size:12.5px;min-height:48px;overflow-wrap:anywhere} /* 48 = two lines: the as-of line and the undated count */.tt-asof b{color:var(--fg);font-weight:600}.tt-asof span+span::before{content:" · ";color:var(--dim)}
 .tt-main{flex:1 1 0;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .tt-main.has-q{grid-template-columns:minmax(0,440px) minmax(0,1fr)}
 .tt-col{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;background:rgba(255,255,255,.02);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
@@ -73,7 +74,7 @@ export const CSS = `
 .tt-reader .x:hover{border-color:rgba(255,255,255,.3)}
 .tt-reader .scroll{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column}
 .tt-reader pre{flex:1 1 auto;margin:0;padding:16px 16px 24px;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#d6d3c9}
-@container (max-width:900px){.tt-asof{min-height:48px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}
+@container (max-width:900px){.tt-asof{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-height:72px}} /* 72 = three lines */
 @container (max-width:760px){.tt-main.has-q{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,2fr) minmax(0,3fr)}.tt-day{width:auto;flex:1 1 96px;font-size:16px}.tt-legend{display:none}.tt-tools{justify-content:flex-end}.chip{width:auto}.row .proj{display:none}}
 @media (prefers-reduced-motion:no-preference){.tt-btn,.row{transition:background .12s,border-color .12s}.sk i{animation:ttpulse 1.2s ease-in-out infinite}}
 @keyframes ttpulse{0%,100%{opacity:.5}50%{opacity:1}}

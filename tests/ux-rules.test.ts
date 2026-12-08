@@ -102,7 +102,7 @@ describe('stable panels', () => {
   });
   test('the day label has a fixed width and the as-of line reserves its height', () => {
     expect(CSS).toMatch(/\.tt-day\{[^}]*\bwidth:192px/);
-    expect(CSS).toMatch(/\.tt-asof\{[^}]*min-height:24px/);
+    expect(CSS).toMatch(/\.tt-asof\{[^}]*min-height:48px/);
   });
 });
 

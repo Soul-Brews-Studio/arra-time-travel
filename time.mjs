@@ -1,7 +1,7 @@
 // time.mjs: the time-travel page module (/map?view=time). Search the memory by the rarest literal you remember, see
 // when it happened on a timeline, step through the days, read what arrived. Mounted by Studio's PluginScene with
 // { el, host, api, options }; it draws DOM only (no WebGL) and never sets innerHTML. Server side: index.ts.
-import { asOf, dayOfMs, keyAction, plural, readUrl, stepDay, weekday, writeUrl } from './tt-core.mjs';
+import { UNDATED, asOf, dayNum, dayTitle, keyAction, plural, readUrl, short, stepDay, writeUrl } from './tt-core.mjs';
 import { CSS } from './tt-css.mjs';
 import { datesOf, loadDay, loadDays, search } from './tt-data.mjs';
 import { PAGE, createDayView } from './tt-dayview.mjs';
@@ -31,6 +31,8 @@ export function mountTime(ctx) {
   const prev = btn('‹', 'Previous day with documents (←)', () => step(-1, false)), next = btn('›', 'Next day with documents (→)', () => step(1, false));
   const prevW = btn('‹‹', 'A week back (Shift+←)', () => step(-1, true)), nextW = btn('››', 'A week forward (Shift+→)', () => step(1, true));
   const playBtn = btn('▶ Play', 'Walk forward a day every 600 ms (P)', () => togglePlay());
+  const undatedBtn = h('button', { class: 'tt-btn und', type: 'button', hidden: true, 'aria-pressed': 'false', onclick: () => selectDay(UNDATED) });
+  timeline.tools.append(undatedBtn);
   const dayLabel = h('div', { class: 'tt-day', 'aria-live': 'polite' }, 'no day');
   const asofEl = h('div', { class: 'tt-asof', 'aria-live': 'polite' });
   const main = h('div', { class: 'tt-main' }, dayView.el);
@@ -43,18 +45,30 @@ export function mountTime(ctx) {
   // ---- state -> screen
   const urlWrite = () => history.replaceState(history.state, '', `${location.pathname}${writeUrl(location.search, { q: searchModel.q, day })}${location.hash}`);
   const paintNav = () => {
-    dayLabel.textContent = day ? `${weekday(day)} ${day}` : 'no day';
-    const has = list.length > 0;
-    prev.disabled = prevW.disabled = !has || (day !== null && stepDay(list, day, -1) === day);
-    next.disabled = nextW.disabled = !has || (day !== null && stepDay(list, day, 1) === day);
+    dayLabel.textContent = day ? dayTitle(day) : 'no day';
+    undatedBtn.setAttribute('aria-pressed', String(day === UNDATED)); undatedBtn.classList.toggle('on', day === UNDATED);
+    const has = list.length > 0, cur = onTimeline();
+    prev.disabled = prevW.disabled = !has || (cur !== null && stepDay(list, cur, -1) === cur);
+    next.disabled = nextW.disabled = !has || (cur !== null && stepDay(list, cur, 1) === cur);
     playBtn.disabled = !has;
   };
+  const onTimeline = () => (day && day !== UNDATED ? day : null);   // the selected day when it is a day on the timeline
   function paintAsOf() {
     clear(asofEl);
     if (!days || !day) return;
+    const u = days.undated;
+    if (day === UNDATED) return void asofEl.append(h('b', {}, plural(u.total, 'document')), ' have no day of their own: no date in the path, and a created_at that only says when they were indexed. They are not on the timeline.');
     const a = asOf(days.days, days.projects, day);
-    asofEl.append('As of the end of ', h('b', {}, day), ': ', h('b', {}, plural(a.total, 'document')), ' by then', a.top.length ? ' · most in ' : '',
-      ...a.top.map((t) => h('span', {}, `${t.name} ${t.n.toLocaleString('en-US')}`)));
+    asofEl.append('As of the end of ', h('b', {}, day), ': ', h('b', {}, plural(a.total, 'dated document')), ' by then', a.top.length ? ' · most in ' : '',
+      ...a.top.map((t) => h('span', {}, `${t.name} ${t.n.toLocaleString('en-US')}`)), u.total ? ` · plus ${u.total.toLocaleString('en-US')} undated, counted separately` : '');
+  }
+  function paintUndated() {
+    const u = days?.undated;
+    undatedBtn.hidden = !u?.total;
+    if (!u?.total) return;
+    const bulk = u.bulk.slice(0, 3).map((b) => b.day).join(', ');
+    undatedBtn.textContent = `${u.total.toLocaleString('en-US')} undated: ${bulk ? `indexed in bulk on ${bulk}` : 'no usable date'}`;
+    undatedBtn.title = 'Documents with no date in their path whose created_at only says when they were indexed. Click to list them.';
   }
   const paintDay = () => dayView.render(dayModel, reader.id);
   const paintResults = () => {
@@ -64,8 +78,8 @@ export function mountTime(ctx) {
   };
 
   function perProject() {
-    const m = new Map(), row = days?.days.find((d) => d.day === day);
-    for (const [p, n] of row?.projects ?? []) { const k = (days.projects[p] || 'unknown').split('/').filter(Boolean).pop() || 'unknown'; m.set(k, (m.get(k) ?? 0) + n); }
+    const m = new Map(), row = day === UNDATED ? days?.undated : days?.days.find((d) => d.day === day);
+    for (const [p, n] of row?.projects ?? []) { const k = short(days.projects[p]); m.set(k, (m.get(k) ?? 0) + n); }
     return m;
   }
   async function loadPage(offset) {
@@ -86,13 +100,13 @@ export function mountTime(ctx) {
     if (!auto) stopPlay();
     day = d; timeline.select(d); paintNav(); paintAsOf(); urlWrite(); loadPage(0);
   }
-  function step(dir, week) { const n = stepDay(list, day, dir, week); if (n && n !== day) selectDay(n); }
+  function step(dir, week) { const n = stepDay(list, onTimeline(), dir, week); if (n && n !== day) selectDay(n); }
 
   function stopPlay() { if (play) { clearInterval(play); play = null; } playBtn.textContent = '▶ Play'; playBtn.classList.remove('on'); }
   function togglePlay() {
     if (play) return stopPlay();
     if (!list.length) return;
-    if (!day || stepDay(list, day, 1) === day) selectDay(list[0], { auto: true });   // at the end (or nowhere): start again
+    if (!onTimeline() || stepDay(list, day, 1) === day) selectDay(list[0], { auto: true });   // at the end (or nowhere): start again
     playBtn.textContent = '❚❚ Pause'; playBtn.classList.add('on');
     play = setInterval(() => { const n = stepDay(list, day, 1); if (!n || n === day) stopPlay(); else selectDay(n, { auto: true }); }, PLAY_MS);
   }
@@ -112,7 +126,7 @@ export function mountTime(ctx) {
       const when = await datesOf(host, searchModel.hits.map((x) => x.id)).catch(() => ({}));
       if (mine !== searchToken || disposed) return;
       const ticks = new Map();
-      for (const x of searchModel.hits) { x.day = when[x.id] ? dayOfMs(when[x.id], tz) : null; if (x.day) ticks.set(x.day, (ticks.get(x.day) ?? 0) + 1); }
+      for (const x of searchModel.hits) { x.day = when[x.id] ?? null; if (dayNum(x.day) !== null) ticks.set(x.day, (ticks.get(x.day) ?? 0) + 1); }
       timeline.setTicks(ticks); paintResults();
     } catch (e) {
       if (mine !== searchToken || disposed) return;
@@ -140,9 +154,9 @@ export function mountTime(ctx) {
       days = await loadDays(host);
       if (disposed) return;
       tz = days.tz ?? 0; list = days.days.map((d) => d.day);
-      host.title?.({ title: 'time travel', meta: days.total ? `${days.total.toLocaleString('en-US')} documents · ${plural(list.length, 'day')} · ${days.first} to ${days.last}` : 'empty', icon: ICON });
+      host.title?.({ title: 'time travel', meta: days.total ? `${days.total.toLocaleString('en-US')} documents · ${plural(list.length, 'day')} · ${days.first} to ${days.last}${days.undated.total ? ` · ${days.undated.total.toLocaleString('en-US')} undated` : ''}` : 'empty', icon: ICON });
       if (!list.length) { dayModel = { status: 'idle', day: null }; clear(dayView.body).append(state('empty', 'No documents yet', 'Teach this Oracle something and it will appear here, on its day.')); paintNav(); return; }
-      timeline.setData(days);
+      timeline.setData(days); paintUndated();
       if (url.q) runSearch(url.q);
       selectDay(url.day ?? list.at(-1), { auto: true });
     } catch (e) {
